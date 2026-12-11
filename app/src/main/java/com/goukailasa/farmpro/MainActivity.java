@@ -6,6 +6,9 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
@@ -27,6 +30,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= 21) getWindow().setStatusBarColor(Color.parseColor("#0F3D24"));
         web = new WebView(this);
         setContentView(web);
         WebSettings s = web.getSettings();
@@ -57,8 +61,9 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        boolean entry = getIntent() != null && getIntent().getBooleanExtra("entry", false);
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
-        else web.loadUrl("file:///android_asset/index.html");
+        else web.loadUrl("file:///android_asset/index.html" + (entry ? "#entry" : ""));
     }
 
     @Override
@@ -72,6 +77,13 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent != null && intent.getBooleanExtra("entry", false))
+            web.evaluateJavascript("window.gkOpenEntry&&window.gkOpenEntry()", null);
+    }
+
+    @Override
     protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
 
     @Override
@@ -81,6 +93,14 @@ public class MainActivity extends Activity {
     }
 
     class Bridge {
+        @JavascriptInterface
+        public void setReminder(int h, int m, boolean on) {
+            ReminderReceiver.schedule(MainActivity.this, h, m, on);
+            if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 5));
+            }
+        }
+
         @JavascriptInterface
         public String saveBase64(String name, String b64, String mime) {
             try {
